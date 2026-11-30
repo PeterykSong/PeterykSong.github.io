@@ -1,0 +1,395 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body style="margin:0;padding-block:12px">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>DH 나사축 뷰어</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 레이아웃: 왼쪽 고정 3D 화면, 오른쪽에 DH 표 → 나사축 → 지수곱 → 검산 순서로 흐름. 좁으면 세로로 쌓음 */
+:root{--bg:#eef2f4;--panel:#fbfcfd;--fg:#17242c;--mute:#566872;--line:#cbd5da;--accent:#a3481a;--d:#0b7a75;--a:#8a6400;--body:#8fa0aa;--ok:#1a6e3c;--bad:#b3261e;
+ --sans:"IBM Plex Sans KR","Noto Sans KR",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10191e;--panel:#18242a;--fg:#e2eaee;--mute:#93a6b0;--line:#2f414a;--accent:#f0935c;--d:#4cc5bd;--a:#dcb24a;--body:#64798a;--ok:#6ccb8f;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10191e;--panel:#18242a;--fg:#e2eaee;--mute:#93a6b0;--line:#2f414a;--accent:#f0935c;--d:#4cc5bd;--a:#dcb24a;--body:#64798a;--ok:#6ccb8f;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:16px;height:100%}
+.view{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+#gl{flex:1;min-height:0;position:relative;border:1px solid var(--line);background:var(--panel);overflow:hidden}
+#gl canvas{display:block;position:absolute;inset:0}
+#glmsg{padding:16px;margin:0}
+.side{overflow-y:auto;min-width:0;display:flex;flex-direction:column;gap:24px;padding-right:4px}
+h1{font-size:20px;margin:0;font-weight:600}
+h2{font-size:16px;margin:0;font-weight:600}
+section{display:flex;flex-direction:column;gap:10px;min-width:0}
+p{margin:0;max-width:65ch}.mute{color:var(--mute);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+button,select,input{font:inherit;color:inherit}
+button,select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer;max-width:100%}
+button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label{display:inline-flex;gap:5px;align-items:center;font-size:13px}
+input[type=range],input[type=checkbox]{accent-color:var(--accent)}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute)}
+.key i{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:5px}
+.scroll{overflow-x:auto;min-width:0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-weight:500;font-size:13px;color:var(--mute);text-align:left;padding:4px 6px;white-space:nowrap}
+td{padding:3px 6px;border-top:1px solid var(--line);white-space:nowrap}
+th small{display:block;font-size:11.5px;font-weight:400}
+#desc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:0;font-size:13px;color:var(--mute)}
+#desc dt{font-family:var(--mono);color:var(--fg)}#desc dd{margin:0}#desc b{font-weight:500;color:var(--fg);margin-right:4px}
+tr.sel td{background:color-mix(in srgb,var(--accent) 13%,transparent)}
+#dh input[type=number]{width:80px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:2px 4px;font-family:var(--mono);font-size:13px}
+#dh input.bad{border-color:var(--bad)}
+#dh input[type=range]{width:70px;vertical-align:middle}
+#dh select,#dh button{padding:1px 6px}
+.num{font-family:var(--mono);font-size:13px}
+math{font-size:1.05em}
+.eq{overflow-x:auto;padding:8px 0}
+.mats{display:flex;flex-direction:column;gap:6px}
+.mats .eq{border-top:1px solid var(--line)}
+mtd{padding:.15em .45em}
+.mx{margin-inline:.2em;padding-inline:.15em;background:linear-gradient(currentColor,currentColor) 0 0/5px 1.5px,linear-gradient(currentColor,currentColor) 0 100%/5px 1.5px,linear-gradient(currentColor,currentColor) 100% 0/5px 1.5px,linear-gradient(currentColor,currentColor) 100% 100%/5px 1.5px;background-repeat:no-repeat;border-inline:1.5px solid currentColor}
+pre{margin:0;overflow:auto;max-height:320px;background:var(--panel);border:1px solid var(--line);padding:10px;font:12.5px/1.5 var(--mono)}
+.check{font-family:var(--mono);font-size:13px}.good{color:var(--ok)}.err{color:var(--bad)}
+@media (max-width:860px){html,body{height:auto}.app{display:flex;flex-direction:column;height:auto}#gl{flex:none;height:min(52vh,420px)}.side{overflow:visible;padding-right:0}}
+</style>
+<div class="app">
+ <div class="view">
+  <div class="bar"><h1>DH 나사축 뷰어</h1><select id="preset" aria-label="로봇 예제"></select></div>
+  <div id="gl"></div>
+  <div class="bar">
+   <label><input type="checkbox" id="oFrames" checked>좌표계</label>
+   <label><input type="checkbox" id="oAxes" checked>관절축</label>
+   <label><input type="checkbox" id="oHome">영위치 겹쳐보기</label>
+   <label><input type="checkbox" id="oGround" checked>바닥</label>
+   <button id="fit">화면 맞춤</button><button id="play">관절 움직이기</button>
+  </div>
+  <p class="mute" id="soft" hidden>WebGL을 쓸 수 없어 CPU로 그리고 있습니다. 구조와 수식은 같고, 겹친 부분의 앞뒤 표현만 다소 거칩니다. Chrome은 설정 &gt; 시스템에서 그래픽(하드웨어) 가속을 켜면 WebGL을 씁니다.</p>
+  <div class="key"><span><i style="background:var(--d)"></i>d (z축 방향)</span><span><i style="background:var(--a)"></i>a (x축 방향)</span><span><i style="background:var(--accent)"></i>선택한 관절축</span><span>좌표계 x 빨강, y 초록, z 파랑</span></div>
+ </div>
+ <div class="side">
+  <section>
+   <h2>DH 파라미터</h2>
+   <div class="bar"><label>규약 <select id="conv"><option value="std">표준 DH</option><option value="mod">수정 DH (Craig)</option></select></label>
+    <button id="add">관절 추가</button><button id="zero">q를 0으로</button><button id="bake">현재 자세를 영위치로</button></div>
+   <div class="eq" id="dhEq"></div>
+   <div class="scroll"><table id="dh"></table></div>
+   <dl id="desc"></dl>
+   <p class="mute">행이나 3D 관절을 누르면 그 관절이 선택됩니다.</p>
+  </section>
+  <section>
+   <h2>나사축 (q = 0 기준)</h2>
+   <div class="eq" id="axEq"></div>
+   <div class="scroll"><table id="screws"></table></div>
+   <div class="eq" id="Meq"></div>
+  </section>
+  <section>
+   <h2>지수변환식</h2>
+   <div class="bar"><label>표현 <select id="form"><option value="space">공간형 (S, 기저 좌표계)</option><option value="body">물체형 (B, 말단 좌표계)</option></select></label></div>
+   <div class="eq" id="prod"></div>
+   <div class="eq" id="rod"></div>
+   <div class="mats" id="mats"></div>
+  </section>
+  <section>
+   <h2>현재 자세와 검산</h2>
+   <div class="eq" id="Teq"></div>
+   <div class="check" id="chk"></div>
+  </section>
+  <section>
+   <h2>내보내기</h2>
+   <div class="bar"><select id="fmt" aria-label="내보낼 형식"><option value="py">Python (NumPy)</option><option value="tex">LaTeX</option></select><button id="copy">복사</button></div>
+   <pre id="code" tabindex="0"></pre>
+  </section>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// DH 파라미터 → 정기구학 + 지수곱(PoE). 4x4 행렬은 행 우선 중첩 배열, 각도는 rad.
+const RM = (() => {
+  const I4 = () => [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+  const mul = (A,B) => A.map(r => B[0].map((_,j) => r.reduce((s,v,k) => s+v*B[k][j],0)));
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const col = (T,j) => [T[0][j],T[1][j],T[2][j]];
+  const rotZ = t => {const c=Math.cos(t),s=Math.sin(t);return [[c,-s,0,0],[s,c,0,0],[0,0,1,0],[0,0,0,1]]};
+  const rotX = t => {const c=Math.cos(t),s=Math.sin(t);return [[1,0,0,0],[0,c,-s,0],[0,s,c,0],[0,0,0,1]]};
+  const trans = (x,y,z) => [[1,0,0,x],[0,1,0,y],[0,0,1,z],[0,0,0,1]];
+  const inv = T => { // SE(3) 역행렬
+    const p=col(T,3), M=I4();
+    for(let i=0;i<3;i++){for(let j=0;j<3;j++)M[i][j]=T[j][i]; M[i][3]=-dot(col(T,i),p);} return M;
+  };
+  // row = {type:'R'|'P', a, alpha, d, theta}, q = 관절 변수
+  function steps(row,q,conv){
+    const th=row.theta+(row.type==='R'?q:0), d=row.d+(row.type==='P'?q:0);
+    return conv==='std' ? [mul(rotZ(th),trans(0,0,d)), mul(trans(row.a,0,0),rotX(row.alpha))]
+                        : [mul(rotX(row.alpha),trans(row.a,0,0)), mul(rotZ(th),trans(0,0,d))];
+  }
+  function fk(rows,q,conv){ // frames[0]=기저, mids[i]=i번 변환의 중간 프레임
+    const frames=[I4()], mids=[], A=[];
+    rows.forEach((r,i)=>{const [s1,s2]=steps(r,q[i],conv), F=frames[i];
+      mids.push(mul(F,s1)); A.push(mul(s1,s2)); frames.push(mul(F,A[i]));});
+    return {frames,mids,A,T:frames[rows.length]};
+  }
+  // 관절 i의 축: 표준 DH는 z_{i-1}, 수정 DH는 z_i
+  function axis(K,i,conv){const F=conv==='std'?K.frames[i]:K.mids[i]; return {w:col(F,2),p:col(F,3)};}
+  function poe(rows,conv){
+    const K=fk(rows,rows.map(()=>0),conv), M=K.T, Mi=inv(M);
+    const S=rows.map((r,i)=>{const {w,p}=axis(K,i,conv);
+      return r.type==='R'?{w,v:cross(p,w),p}:{w:[0,0,0],v:w,p};}); // v = -w×p
+    return {M,S,B:S.map(s=>adj(Mi,s)),home:K};
+  }
+  function adj(T,s){ // Ad_T S
+    const R=v=>[0,1,2].map(i=>dot(T[i],v)), w=R(s.w), v=R(s.v), c=cross(col(T,3),w);
+    return {w,v:v.map((x,i)=>x+c[i])};
+  }
+  // e^{[S]q} 의 각 성분 = k + kc·cos q + ks·sin q + kq·q
+  function expSym(s){
+    const E=(k=0,kc=0,ks=0,kq=0)=>({k,kc,ks,kq}), {w,v}=s, rev=dot(w,w)>0.5;
+    const W=[[0,-w[2],w[1]],[w[2],0,-w[0]],[-w[1],w[0],0]], out=[];
+    for(let i=0;i<3;i++){const row=[];
+      for(let j=0;j<3;j++){const d=i===j?1:0; row.push(rev?E(w[i]*w[j],d-w[i]*w[j],W[i][j],0):E(d));}
+      if(rev){const c=cross(w,v); // p = v sin q + (1-cos q) w×v   (w·v=0)
+        row.push(E(c[i],-c[i],v[i],0));} else row.push(E(0,0,0,v[i]));
+      out.push(row);}
+    out.push([E(),E(),E(),E(1)]); return out;
+  }
+  const evalSym=(X,q)=>X.map(r=>r.map(e=>e.k+e.kc*Math.cos(q)+e.ks*Math.sin(q)+e.kq*q));
+  const expS=(s,q)=>evalSym(expSym(s),q);
+  const poeSpace=(P,q)=>mul(P.S.reduce((T,s,i)=>mul(T,expS(s,q[i])),I4()),P.M);
+  const poeBody=(P,q)=>P.B.reduce((T,s,i)=>mul(T,expS(s,q[i])),P.M);
+  const diff=(A,B)=>Math.max(...A.flatMap((r,i)=>r.map((v,j)=>Math.abs(v-B[i][j]))));
+  return {I4,mul,cross,dot,col,inv,fk,axis,poe,adj,expSym,evalSym,expS,poeSpace,poeBody,diff};
+})();
+// 길이 m, 각도 deg. 열: 종류, a, α, d, θ0, 예시 q(deg 또는 m)
+const PRESETS = {
+  ur5:{name:'UR5 (6R, 표준 DH)',conv:'std',rows:[['R',0,90,.089159,0,30],['R',-.425,0,0,0,-60],['R',-.39225,0,0,0,70],['R',0,90,.10915,0,-100],['R',0,-90,.09465,0,-90],['R',0,0,.0823,0,20]]},
+  puma:{name:'PUMA 560 (6R, 표준 DH)',conv:'std',rows:[['R',0,90,0,0,30],['R',.4318,0,0,0,45],['R',.0203,-90,.15005,0,-60],['R',0,90,.4318,0,20],['R',0,-90,0,0,40],['R',0,0,.1,0,0]]},
+  panda:{name:'Franka Panda (7R, 수정 DH)',conv:'mod',rows:[['R',0,0,.333,0,20],['R',0,-90,0,0,-30],['R',0,90,.316,0,10],['R',.0825,90,0,0,-110],['R',-.0825,-90,.384,0,10],['R',0,90,0,0,100],['R',.088,90,.107,0,45]]},
+  scara:{name:'SCARA (RRPR, 표준 DH)',conv:'std',rows:[['R',.325,0,.35,0,30],['R',.225,180,0,0,45],['P',0,0,.05,0,.08],['R',0,0,.04,0,20]]},
+  stanford:{name:'Stanford arm (RRPRRR, 표준 DH)',conv:'std',rows:[['R',0,-90,.412,0,30],['R',0,90,.154,0,60],['P',0,0,.2,-90,.15],['R',0,-90,0,0,20],['R',0,90,0,0,40],['R',0,0,.12,0,0]]},
+  planar:{name:'평면 2링크 (RR, 표준 DH)',conv:'std',rows:[['R',.4,0,0,0,35],['R',.3,0,0,0,50]]}
+};
+// WebGL을 쓸 수 없을 때의 대체 렌더러: three.js 장면을 Canvas 2D에 그린다(먼 면부터 칠하는 방식).
+class SoftRenderer {
+  constructor(){this.domElement=document.createElement('canvas');this.g=this.domElement.getContext('2d');this.pr=1;}
+  setPixelRatio(p){this.pr=p;}
+  setSize(w,h){const c=this.domElement;this.w=w;this.h=h;c.width=w*this.pr;c.height=h*this.pr;c.style.width=w+'px';c.style.height=h+'px';}
+  render(scene,cam){
+    if(!this.w)return;
+    const g=this.g,W=this.w,H=this.h,list=[],lines=[],labels=[],v=new THREE.Vector3(),col=new THREE.Color();
+    scene.updateMatrixWorld();cam.updateMatrixWorld();
+    const mv=new THREE.Matrix4(),f=cam.projectionMatrix.elements,near=cam.near;
+    const sx=p=>(p[0]*f[0]/-p[2]*.5+.5)*W, sy=p=>(.5-p[1]*f[5]/-p[2]*.5)*H;
+    const L=new THREE.Vector3(.35,.6,.72).normalize();
+    scene.traverse(o=>{
+      if(!o.visible)return; mv.multiplyMatrices(cam.matrixWorldInverse,o.matrixWorld);
+      if(o.isSprite){v.setFromMatrixPosition(mv);if(v.z<-near)labels.push([o,v.x,v.y,v.z]);return;}
+      if(!o.geometry)return;
+      const P=o.geometry.attributes.position,V=[];
+      for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(mv);V.push([v.x,v.y,v.z]);}
+      if(o.isLineSegments){for(let i=0;i<V.length;i+=2){let a=V[i],b=V[i+1];if(a[2]>-near&&b[2]>-near)continue;
+        const cut=(p,q)=>{const t=(-near*2-p[2])/(q[2]-p[2]);return [p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,-near*2];};
+        if(a[2]>-near)a=cut(a,b);if(b[2]>-near)b=cut(b,a);lines.push([a,b]);}return;}
+      if(!o.isMesh)return;
+      const I=o.geometry.index,m=o.material,n=I?I.count:V.length;
+      for(let i=0;i<n;i+=3){const a=V[I?I.getX(i):i],b=V[I?I.getX(i+1):i+1],c=V[I?I.getX(i+2):i+2];
+        if(a[2]>-near||b[2]>-near||c[2]>-near)continue;
+        const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],wx=c[0]-a[0],wy=c[1]-a[1],wz=c[2]-a[2];
+        const nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx,l=Math.hypot(nx,ny,nz);
+        if(l<1e-14||nx*a[0]+ny*a[1]+nz*a[2]>=0)continue; // 뒷면 제거
+        const s=m.isMeshBasicMaterial?1:.55+.5*Math.max(0,(nx*L.x+ny*L.y+nz*L.z)/l);
+        list.push([a[2]+b[2]+c[2],a,b,c,m,s]);}
+    });
+    g.setTransform(this.pr,0,0,this.pr,0,0);g.globalAlpha=1;
+    g.fillStyle=scene.background?scene.background.getStyle():'#fff';g.fillRect(0,0,W,H);
+    const grid=scene.getObjectByProperty('type','GridHelper');
+    if(grid){g.strokeStyle='#'+col.fromBufferAttribute(grid.geometry.attributes.color,0).getHexString();g.lineWidth=1;g.beginPath();
+      lines.forEach(([a,b])=>{g.moveTo(sx(a),sy(a));g.lineTo(sx(b),sy(b));});g.stroke();}
+    list.sort((a,b)=>a[0]-b[0]);
+    for(const [,a,b,c,m,s] of list){col.copy(m.color).multiplyScalar(s);
+      const st=`rgb(${[col.r,col.g,col.b].map(x=>Math.min(255,x*255|0))})`;
+      g.globalAlpha=m.opacity;g.fillStyle=st;g.beginPath();g.moveTo(sx(a),sy(a));g.lineTo(sx(b),sy(b));g.lineTo(sx(c),sy(c));g.closePath();g.fill();
+      if(m.opacity===1){g.strokeStyle=st;g.lineWidth=.7;g.stroke();}} // 삼각형 틈 메움
+    g.globalAlpha=1;
+    for(const [o,x,y,z] of labels){const k=f[5]/-z*H/2,w=o.scale.x*k,h=o.scale.y*k,p=[x,y,z];g.drawImage(o.material.map.image,sx(p)-w/2,sy(p)-h/2,w,h);}
+  }
+}
+
+</script>
+<script>
+const $=id=>document.getElementById(id), D=Math.PI/180;
+let st={}, sel=0, playing=null;
+const load=k=>{const p=PRESETS[k];st={conv:p.conv,rows:p.rows.map(r=>({type:r[0],a:r[1],al:r[2],d:r[3],th:r[4],q:r[5]}))};sel=0;};
+const rowsRad=()=>st.rows.map(r=>({type:r.type,a:r.a,alpha:r.al*D,d:r.d,theta:r.th*D}));
+const qRad=()=>st.rows.map(r=>r.type==='R'?r.q*D:r.q);
+const num=(x,n=4)=>{x=+x.toFixed(n);return (x===0?'0':String(x)).replace('-','−')};
+// ---- MathML
+const mi=s=>`<mi>${s}</mi>`, up=s=>`<mi mathvariant="normal">${s}</mi>`, mn=s=>`<mn>${s}</mn>`, mo=s=>`<mo>${s}</mo>`, row=(...x)=>`<mrow>${x.join('')}</mrow>`;
+const sub=(a,b)=>`<msub>${row(a)}${row(b)}</msub>`, sup=(a,b)=>`<msup>${row(a)}${row(b)}</msup>`;
+const mat=(R)=>row(`<mtable class="mx">${R.map(r=>`<mtr>${r.map(c=>`<mtd>${c}</mtd>`).join('')}</mtr>`).join('')}</mtable>`);
+const M_=(...x)=>`<math display="inline">${x.join('')}</math>`, sp='<mspace width="1.2em"></mspace>';
+const numMat=T=>mat(T.map(r=>r.map(v=>mn(num(v)))));
+const qn=i=>sub(mi(st.rows[i].type==='R'?'θ':'d'),mn(i+1));
+const expo=(s,i)=>sup(mi('e'),row(mo('['),sub(mi(s),mn(i+1)),mo(']'),qn(i)));
+function terms(e,i){const c=sub(up('c'),mn(i+1)),s=sub(up('s'),mn(i+1));let o='';
+ [[e.k,''],[e.kc,c],[e.ks,s],[e.kq,qn(i)]].forEach(([v,b])=>{const x=+Math.abs(v).toFixed(4);if(!x)return;
+  o+=(v<0?mo('−'):o?mo('+'):'')+(b&&x===1?'':mn(x))+b;});return row(o||mn(0));}
+// ---- 표
+function buildTable(){
+ $('conv').value=st.conv;
+ $('dh').innerHTML='<thead><tr><th>i<th>종류<th>a<small>링크 길이 (m)</small><th>α<small>비틀림각 (°)</small><th>d / d₀<small>링크 오프셋 (m)</small><th>θ / θ₀<small>관절각 (°)</small><th>q<small>관절 변수 (°, m)</small><th></tr></thead><tbody>'+st.rows.map((r,i)=>{
+  const f=(k,step,n)=>`<input type="number" step="${step}" id="f${i}${k}" data-k="${k}" value="${+r[k].toFixed(5)}" aria-label="${i+1}번 관절 ${n}">`, R=r.type==='R', m=R?180:lim();
+  return `<tr data-i="${i}"><td>${i+1}<td><select id="t${i}" data-k="type" aria-label="${i+1}번 관절 종류"><option ${R?'selected':''}>R</option><option ${R?'':'selected'}>P</option></select><td>${f('a',.01,'a')}<td>${f('al',5,'α')}<td>${f('d',.01,'d')}<td>${f('th',5,'θ')}<td><input type="range" id="r${i}" data-k="rq" min="${-m}" max="${m}" step="${R?1:.005}" value="${r.q}" aria-label="${i+1}번 관절 변수"> ${f('q',R?1:.01,'q')}<td><button data-k="del" id="x${i}" aria-label="${i+1}번 관절 삭제" ${st.rows.length<2?'disabled':''}>삭제</button></tr>`}).join('')+'</tbody>';
+ describe();marks();
+}
+function describe(){
+ const std=st.conv==='std', x=std?'xᵢ':'xᵢ₋₁', z=std?'zᵢ₋₁':'zᵢ';
+ $('desc').innerHTML=[
+  ['a','링크 길이',`${x}축을 따라 잰 zᵢ₋₁에서 zᵢ까지의 거리`],
+  ['α','비틀림각',`${x}축 둘레로 잰 zᵢ₋₁에서 zᵢ까지의 각도`],
+  ['d','링크 오프셋',`${z}축을 따라 잰 xᵢ₋₁에서 xᵢ까지의 거리. 직동(P) 관절은 d₀ + q`],
+  ['θ','관절각',`${z}축 둘레로 잰 xᵢ₋₁에서 xᵢ까지의 각도. 회전(R) 관절은 θ₀ + q`],
+  ['d₀, θ₀','영위치 값','q = 0일 때의 d 또는 θ'],
+  ['q','관절 변수','슬라이더로 움직이는 값. 회전은 °, 직동은 m']
+ ].map(([s,n,t])=>`<dt>${s}</dt><dd><b>${n}</b> ${t}</dd>`).join('');
+}
+const lim=()=>Math.max(.5,...st.rows.filter(r=>r.type==='P').map(r=>Math.abs(r.q)));
+const marks=()=>document.querySelectorAll('#dh tr[data-i],#screws tr[data-i]').forEach(t=>t.classList.toggle('sel',+t.dataset.i===sel));
+function select(i){sel=i;render();}
+$('dh').addEventListener('input',e=>{const t=e.target,k=t.dataset.k,tr=t.closest('tr');if(!k||!tr)return;const r=st.rows[+tr.dataset.i];
+ if(k==='type'){r.type=t.value;r.q=0;sel=+tr.dataset.i;buildTable();return render();}
+ const v=t.value===''?NaN:+t.value;t.classList.toggle('bad',!isFinite(v));if(!isFinite(v))return;
+ if(k==='rq'){r.q=v;$('f'+tr.dataset.i+'q').value=v;}else{r[k]=v;if(k==='q')$('r'+tr.dataset.i).value=v;}
+ sel=+tr.dataset.i;render();});
+$('dh').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;
+ if(e.target.dataset.k==='del'){st.rows.splice(+tr.dataset.i,1);sel=Math.min(sel,st.rows.length-1);buildTable();render();}
+ else if(+tr.dataset.i!==sel)select(+tr.dataset.i);});
+$('screws').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(tr)select(+tr.dataset.i);});
+$('preset').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<option value="${k}">${p.name}</option>`).join('');
+$('preset').onchange=e=>{stop();load(e.target.value);buildTable();render();fit();};
+$('conv').onchange=e=>{st.conv=e.target.value;describe();render();fit();};
+$('add').onclick=()=>{st.rows.push({type:'R',a:.2,al:0,d:0,th:0,q:0});sel=st.rows.length-1;buildTable();render();};
+$('zero').onclick=()=>{stop();st.rows.forEach(r=>r.q=0);buildTable();render();};
+$('bake').onclick=()=>{stop();st.rows.forEach(r=>{if(r.type==='R')r.th+=r.q;else r.d+=r.q;r.q=0});buildTable();render();};
+['oFrames','oAxes','oHome','oGround'].forEach(k=>$(k).onchange=()=>draw());
+$('form').onchange=()=>render();$('fmt').onchange=()=>render();
+$('copy').onclick=async()=>{const b=$('copy');try{await navigator.clipboard.writeText($('code').textContent);b.textContent='복사됨';}
+ catch(e){getSelection().selectAllChildren($('code'));b.textContent='선택됨, Ctrl+C';}setTimeout(()=>b.textContent='복사',1600);};
+function stop(){if(playing){cancelAnimationFrame(playing.id);playing=null;$('play').textContent='관절 움직이기';}}
+$('play').onclick=()=>{if(playing){stop();return;}const base=st.rows.map(r=>r.q),t0=performance.now();$('play').textContent='멈추기';playing={};
+ const f=t=>{if(!playing)return;st.rows.forEach((r,i)=>{if(i>=base.length)return;r.q=+(base[i]+(r.type==='R'?35:.1)*Math.sin((t-t0)/1000*(.8+.17*i))).toFixed(3);const a=$('f'+i+'q');if(a){a.value=r.q;$('r'+i).value=r.q;}});render();if(playing)playing.id=requestAnimationFrame(f);};playing.id=requestAnimationFrame(f);};
+// ---- 수식
+let staticKey='';
+function render(){
+ const rows=rowsRad(),q=qRad(),K=RM.fk(rows,q,st.conv),P=RM.poe(rows,st.conv),body=$('form').value==='body',L=body?'B':'S',X=body?P.B:P.S,n=rows.length;
+ cur={rows,q,K,P};
+ const key=JSON.stringify([rows,st.conv,body,$('fmt').value]);
+ if(key!==staticKey){staticKey=key;
+  const R=(a,v)=>row(sub(mi('R'),mi(a)),mo('('),sub(mi(v),mi('i')),mo(')')),Tr=(a,v)=>row(sub(mi('T'),mi(a)),mo('('),sub(mi(v),mi('i')),mo(')'));
+  $('dhEq').innerHTML=M_(sub(mi('A'),mi('i')),mo('='),...(st.conv==='std'?[R('z','θ'),Tr('z','d'),Tr('x','a'),R('x','α')]:[R('x','α'),Tr('x','a'),R('z','θ'),Tr('z','d')]));
+  const z=sub(mi('z'),st.conv==='std'?row(mi('i'),mo('−'),mn(1)):mi('i'));
+  $('axEq').innerHTML=M_(up('회전: '),sub(mi('S'),mi('i')),mo('='),mo('('),sub(mi('ω'),mi('i')),mo(','),mo('−'),sub(mi('ω'),mi('i')),mo('×'),sub(mi('p'),mi('i')),mo(')'),mo(','),sub(mi('ω'),mi('i')),mo('='),z,sp,up('직동: '),sub(mi('S'),mi('i')),mo('='),mo('('),mn(0),mo(','),z,mo(')'));
+  const vec=v=>'('+v.map(x=>num(x)).join(', ')+')';
+  $('screws').innerHTML='<thead><tr><th>i<th>종류<th>축 위 점 p<th>S = ω ; v (공간)<th>B = ω ; v (물체)</tr></thead><tbody>'+P.S.map((s,i)=>`<tr data-i="${i}"><td>${i+1}<td>${rows[i].type}<td class="num">${vec(s.p)}<td class="num">${vec(s.w)} ; ${vec(s.v)}<td class="num">${vec(P.B[i].w)} ; ${vec(P.B[i].v)}</tr>`).join('')+'</tbody>';
+  $('Meq').innerHTML=M_(mi('M'),mo('='),mi('T'),mo('('),mn(0),mo(')'),mo('='),numMat(P.M));
+  const es=rows.map((_,i)=>expo(L,i)).join('');
+  $('prod').innerHTML=M_(mi('T'),mo('('),mi('θ'),mo(')'),mo('='),body?mi('M')+es:es+mi('M'));
+  const w=mi('ω'),th=mi('θ'),s=up('sin')+th,c=row(mo('('),mn(1),mo('−'),up('cos'),th,mo(')')),W=row(mo('['),w,mo(']')),W2=`<msup>${W}${mn(2)}</msup>`;
+  $('rod').innerHTML=M_(sup(mi('e'),row(mo('['),mi(L),mo(']'),th)),mo('='),mat([[row(mi('I'),mo('+'),s,W,mo('+'),c,W2),row(mo('('),mi('I'),th,mo('+'),c,W,mo('+'),mo('('),th,mo('−'),s,mo(')'),W2,mo(')'),mi('v'))],[mn(0),mn(1)]]));
+  $('mats').innerHTML=X.map((x,i)=>`<div class="eq">${M_(expo(L,i),mo('='),mat(RM.expSym(x).map(r=>r.map(e=>terms(e,i)))))}</div>`).join('')+'<p class="mute">cᵢ = cos θᵢ, sᵢ = sin θᵢ. 여기서 θᵢ, dᵢ는 영위치로부터의 관절 변수 q입니다. 계수는 소수 4자리로 반올림해 표시합니다.</p>';
+ }
+ $('code').textContent=$('fmt').value==='py'?py(X,P.M,body):tex(X,P.M,L,body);
+ marks();
+ const Tp=body?RM.poeBody(P,q):RM.poeSpace(P,q),e=RM.diff(K.T,Tp),ok=e<1e-9;
+ $('Teq').innerHTML=M_(mi('T'),mo('='),numMat(Tp));
+ $('chk').innerHTML=`<span class="${ok?'good':'err'}">${ok?'일치':'불일치'}</span>: DH 행렬곱과 지수곱의 최대 성분 차이 ${e.toExponential(2)}`;
+ draw();
+}
+const six=s=>[...s.w,...s.v].map(x=>+x.toFixed(9)+0);
+function py(X,M,body){return `import numpy as np
+
+# [wx, wy, wz, vx, vy, vz], ${body?'물체':'공간'} 나사축
+X = np.array([
+${X.map(s=>'    ['+six(s).join(', ')+'],').join('\n')}
+], dtype=float)
+M = np.array([
+${M.map(r=>'    ['+r.map(v=>+v.toFixed(9)+0).join(', ')+'],').join('\n')}
+], dtype=float)
+
+def skew(w):
+    return np.array([[0, -w[2], w[1]], [w[2], 0, -w[0]], [-w[1], w[0], 0]])
+
+def exp6(s, q):
+    w, v, T = s[:3], s[3:], np.eye(4)
+    if np.linalg.norm(w) < 1e-9:
+        T[:3, 3] = v * q
+        return T
+    W = skew(w)
+    T[:3, :3] += np.sin(q) * W + (1 - np.cos(q)) * W @ W
+    T[:3, 3] = (np.eye(3) * q + (1 - np.cos(q)) * W + (q - np.sin(q)) * W @ W) @ v
+    return T
+
+def fk(q):  # 회전 rad, 직동 m
+    T = ${body?'M.copy()':'np.eye(4)'}
+    for s, qi in zip(X, q):
+        T = T @ exp6(s, qi)
+    return T${body?'':' @ M'}
+
+print(fk([${qRad().map(v=>+v.toFixed(6)).join(', ')}]))
+`;}
+function tex(X,M,L,body){const v=i=>st.rows[i].type==='R'?`\\theta_${i+1}`:`d_${i+1}`,es=X.map((_,i)=>`e^{[\\mathcal{${L}}_${i+1}]${v(i)}}`).join(' ');
+ return `T(\\theta) = ${body?'M '+es:es+' M'}\n\n`+X.map((s,i)=>`\\mathcal{${L}}_${i+1} = (${six(s).map(x=>+x.toFixed(5)).join(',\\ ')})^T`).join('\n')+`\n\nM = \\begin{bmatrix}\n${M.map(r=>'  '+r.map(x=>+x.toFixed(5)+0).join(' & ')).join(' \\\\\n')}\n\\end{bmatrix}`;}
+// ---- 3D
+let cur,G=null;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function init3d(){
+ const el=$('gl');let r,soft=false;
+ try{r=new THREE.WebGLRenderer({antialias:true});}catch(e){r=new SoftRenderer();soft=true;$('soft').hidden=false;}
+ r.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(r.domElement);
+ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.001,500);cam.up.set(0,0,1);
+ const ctl=new THREE.OrbitControls(cam,r.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x667788,.85));const dl=new THREE.DirectionalLight(0xffffff,.5);dl.position.set(2,-3,5);scene.add(dl);
+ G={r,scene,cam,ctl,grp:new THREE.Group(),hits:[],cyl:new THREE.CylinderGeometry(1,1,1,soft?14:28,soft?4:1),box:new THREE.BoxGeometry(1,1,1),cone:new THREE.ConeGeometry(1,1,soft?8:16),sph:new THREE.SphereGeometry(1,soft?10:20,soft?7:14),mats:{},tex:{}};
+ scene.add(G.grp);ctl.addEventListener('change',paint);
+ new ResizeObserver(()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;r.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();paint();}).observe(el);
+ let down;r.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+ r.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;const b=r.domElement.getBoundingClientRect(),rc=new THREE.Raycaster();
+  rc.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam);const h=rc.intersectObjects(G.hits)[0];if(h)select(h.object.userData.i);});
+ const retheme=()=>{Object.values(G.mats).forEach(m=>m.dispose());G.mats={};draw();};
+ matchMedia('(prefers-color-scheme:dark)').addEventListener('change',retheme);
+ new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+const paint=()=>{if(G)G.r.render(G.scene,G.cam);};
+const V=a=>new THREE.Vector3(a[0],a[1],a[2]);
+function mtl(c,op=1,basic=false){const k=c+op+basic;return G.mats[k]||(G.mats[k]=new THREE[basic?'MeshBasicMaterial':'MeshStandardMaterial'](Object.assign({color:c,transparent:op<1,opacity:op,depthWrite:op===1},basic?{}:{roughness:.6})));}
+function rod(p,q,rad,m,geo){const a=V(p),b=V(q),d=b.clone().sub(a),l=d.length();if(l<1e-9)return null;const o=new THREE.Mesh(geo||G.cyl,m);o.scale.set(rad,l,geo===G.box?rad:rad);o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.divideScalar(l));G.grp.add(o);return o;}
+const ball=(p,rad,m)=>{const o=new THREE.Mesh(G.sph,m);o.scale.setScalar(rad);o.position.copy(V(p));G.grp.add(o);};
+const at=(p,u,t)=>p.map((x,i)=>x+u[i]*t);
+function arrow(p,u,l,rad,m){rod(p,at(p,u,l*.8),rad,m);rod(at(p,u,l*.78),at(p,u,l),rad*2.8,m,G.cone);}
+function label(t,p,c,h){const k=t+c;let x=G.tex[k];if(!x){const cv=document.createElement('canvas');cv.width=256;cv.height=96;const g=cv.getContext('2d');g.font='600 64px "IBM Plex Sans KR",sans-serif';g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';g.fillText(t,128,48);x=G.tex[k]=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false,transparent:true});}
+ const s=new THREE.Sprite(x);s.scale.set(h*2.67,h,1);s.position.copy(V(p));s.renderOrder=9;G.grp.add(s);}
+const reach=()=>Math.max(.05,cur.rows.reduce((s,r)=>s+Math.abs(r.a)+Math.abs(r.d)+(r.type==='P'?.1:0),0));
+function robot(K,op,u,main){const c=n=>css(n);
+ cur.rows.forEach((r,i)=>{const o=RM.col(K.frames[i],3),m=RM.col(K.mids[i],3),e=RM.col(K.frames[i+1],3),std=st.conv==='std',ds=mtl(c('--d'),op),as=mtl(c('--a'),op);
+  rod(o,m,u*.55,std?ds:as);rod(m,e,u*.55,std?as:ds);ball(m,u*.55,mtl(c('--body'),op));ball(e,u*.55,mtl(c('--body'),op));
+  if(!main)return;
+  const A=RM.axis(K,i,st.conv),s=i===sel,col=s?c('--accent'):c('--body');
+  const j=rod(at(A.p,A.w,-u*1.5),at(A.p,A.w,u*1.5),u*(r.type==='R'?1.25:1.9),mtl(col),r.type==='R'?G.cyl:G.box);
+  if(j){j.userData.i=i;G.hits.push(j);}
+  if($('oAxes').checked){rod(at(A.p,A.w,-u*7),at(A.p,A.w,u*7),u*(s?.16:.07),mtl(col,1,true));rod(at(A.p,A.w,u*7),at(A.p,A.w,u*8),u*.4,mtl(col,1,true),G.cone);label((r.type==='R'?'θ':'d')+String(i+1).replace(/\d/g,c=>'₀₁₂₃₄₅₆₇₈₉'[c]),at(A.p,A.w,u*9.2),s?c('--accent'):c('--fg'),u*2.6);}
+ });}
+function draw(){if(!G||!cur)return;const u=reach()*.022;G.grp.clear();G.hits=[];G.scene.background=new THREE.Color(css('--panel'));
+ if($('oGround').checked){const g=new THREE.GridHelper(reach()*2,20,css('--line'),css('--line'));g.rotation.x=Math.PI/2;g.position.z=-u*.05;G.grp.add(g);}
+ robot(cur.K,1,u,true);if($('oHome').checked)robot(cur.P.home,.28,u,false);
+ if($('oFrames').checked)cur.K.frames.forEach((F,i)=>{const p=RM.col(F,3),l=u*(i===0||i===cur.rows.length?5.5:3.8);['#d43d3d','#2f9e44','#2f6fde'].forEach((c,k)=>arrow(p,RM.col(F,k),l,u*.16,mtl(c,1,true)));});
+ paint();}
+function fit(){if(!G)return;const b=new THREE.Box3();[cur.K,cur.P.home].forEach((K,k)=>{if(k&&!$('oHome').checked)return;[...K.frames,...K.mids].forEach(F=>b.expandByPoint(V(RM.col(F,3))));});
+ const s=b.getBoundingSphere(new THREE.Sphere()),r=s.radius+reach()*.2,f=Math.tan(20*D)*Math.min(1,G.cam.aspect||1);
+ G.ctl.target.copy(s.center);G.cam.position.copy(s.center).add(new THREE.Vector3(.75,-1,.6).normalize().multiplyScalar(r/f*1.05));G.ctl.update();paint();}
+$('fit').onclick=fit;
+load('ur5');if(window.THREE&&THREE.OrbitControls)init3d();else $('gl').innerHTML='<p id="glmsg">three.js를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요. 수식은 그대로 계산됩니다.</p>';
+buildTable();render();requestAnimationFrame(()=>requestAnimationFrame(fit));
+</script>
+
+</body></html>
